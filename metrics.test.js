@@ -1,10 +1,22 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { totals, progress } = require('./metrics.js');
+const { totals, progress, previousComparison } = require('./metrics.js');
 
 // 合成データ。配列はセッション、フォーム、GA4 送信、広告費の順。
 const search = 'Paid Search';
 const social = 'Paid Social';
+test('前回は同一講座の直前の回に限り、短い方の日数にそろえ、各回の目標で割る', () => {
+  const a = {courseId:'t', id:'old', end:'2029-01-12', target:50, days:[{apps:20}]};
+  const b = {...a, id:'prior', end:'2029-02-01', days:[{apps:15}]};
+  const c = {...a, start:'2029-03-01', id:'now', end:'2029-03-03', target:40,
+    days:[{apps:10}, {apps:20}]};
+  const other = {...b, courseId:'another', end:'2029-02-28'};
+  assert.deepEqual(previousComparison(c,[a,c,other,b]), {
+    id:'prior', length:1, previous:{apps:15, rate:0.3}, current:{apps:10, rate:0.25},
+  });
+  assert.equal(previousComparison(c,[c,other]), null);
+  assert.equal(previousComparison(c,[{...b,days:[{apps:null}]}]).previous.rate, null);
+});
 const days = [
   { date: '2024-02-28', apps: 7, channels: {
     [search]: [100, 40, 8, 2400], [social]: [50, 20, 3, 300], Direct: [50, 10, 5, 0],

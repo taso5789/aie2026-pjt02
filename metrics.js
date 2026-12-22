@@ -46,4 +46,18 @@ function progress(term, asOf) {
   return {apps, rate, pace, remaining, gap, perDay};
 }
 
-if (typeof module !== "undefined") module.exports = {totals, progress};
+// Match by stable course ID and elapsed days, even when target or duration changes.
+function previousComparison(term, terms) {
+  const previous = terms.filter(t => t.courseId === term.courseId && t.end < term.start)
+    .sort((a, b) => b.end.localeCompare(a.end))[0];
+  if (!previous) return null;
+  const length = Math.min(previous.days.length, term.days.length);
+  if (!length) return null;
+  const snapshot = t => {
+    const apps = sum(t.days.slice(0, length).map(d => d.apps));
+    return {apps, rate: ratio(apps, t.target)};
+  };
+  return {length, id: previous.id, current: snapshot(term), previous: snapshot(previous)};
+}
+
+if (typeof module !== "undefined") module.exports = {totals, progress, previousComparison};

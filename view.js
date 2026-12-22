@@ -6,10 +6,12 @@ const terms = model.terms.filter(t => t.days.length)
   .sort((a, b) => Number(a.end < model.asOf) - Number(b.end < model.asOf) || a.end.localeCompare(b.end));
 let selected = terms[0], metric = "submit", daily = [];
 const names = {sessions:"セッション", form:"フォーム遷移", submit:"GA4 申込完了", cvr:"CVR", cpa:"広告 CPA"};
+const trends = {...names, formRate:"フォーム遷移率", completionRate:"フォームからの完了率"};
+const rates = new Set(["cvr","formRate","completionRate"]);
 const fmt = (n, digits = 0) => n == null ? "—" :
   n.toLocaleString("ja-JP", {minimumFractionDigits:digits, maximumFractionDigits:digits});
 const pct = n => n == null ? "—" : fmt(100*n, 2) + "%";
-const value = (key, n) => n == null ? "—" : key === "cvr" ? pct(n) :
+const value = (key, n) => n == null ? "—" : rates.has(key) ? pct(n) :
   key === "cpa" ? fmt(n, 2) + "円" : fmt(n);
 const mmdd = iso => iso.slice(5).replace("-", "/");
 
@@ -24,8 +26,8 @@ function add(parent, tag, text, cls) {
 function drawProgress() {
   $("terms").replaceChildren();
   for (const t of terms) {
-    const closed = t.end < model.asOf;
-    if (closed && !$("past").checked) continue;
+    const closed = t.end <= model.asOf;
+    if (t.end < model.asOf && !$("past").checked) continue;
     const p = progress(t, model.asOf);
     const late = p.rate != null && p.rate < p.pace;
     const status = p.rate == null ? "未計測" : p.rate >= 1 ? "達成" :
@@ -62,6 +64,20 @@ function selectTerm(t) {
   $("period").textContent = "募集 " + t.start + " 〜 " + t.end +
     "　経過率 " + pct(progress(t,model.asOf).pace);
   drawProgress();
+  const compare = previousComparison(t,terms);
+  const panel = $("comparison");
+  panel.hidden = !compare;
+  panel.replaceChildren();
+  if (compare) {
+    const label = k => fmt(k.apps) + " 件（" + pct(k.rate) + "）";
+    add(panel,"strong","募集開始から " + compare.length + " 日間で比較");
+    add(panel,"span","選択回 " + t.id + "　" + label(compare.current));
+    add(panel,"span","前回 " + compare.id + "　" + label(compare.previous));
+    if (compare.current.apps != null && compare.previous.apps != null) {
+      const diff = compare.current.apps - compare.previous.apps;
+      add(panel,"b","前回比 " + (diff > 0 ? "+" : "") + fmt(diff) + " 件",diff < 0 ? "late" : "");
+    }
+  }
   setRange(0);
 }
 
@@ -77,6 +93,7 @@ function refresh() {
   const valid = start && end && start <= end && start >= $("start").min && end <= $("end").max;
   $("error").hidden = !!valid;
   $("result").hidden = !valid;
+  $("channelPanel").hidden = !valid;
   for (const b of $("ranges").children) {
     const count = Number(b.dataset.count);
     const full = start === $("start").min;
@@ -89,6 +106,7 @@ function refresh() {
   }
   const days = selected.days.filter(d => start <= d.date && d.date <= end);
   const all = totals(days), t = channel === "all" ? all : totals(days,channel);
+  drawChannels(days,channel);
   daily = days.map(d => ({date:d.date,...totals([d],channel)}));
   $("reconciliation").textContent = days.length + "日間の全チャネル合計　申込実績 " + fmt(all.apps) +
     " 件　/　GA4 完了 " + fmt(all.submit) + " 件";
@@ -106,19 +124,44 @@ function refresh() {
   for (const d of daily) {
     const row = add($("dailyBody"),"tr");
     add(row,"th",d.date);
-    for (const k of ["sessions","form","submit","cvr","cost","cpa"])
+    for (const k of ["sessions","form","formRate","submit","completionRate","cvr","cost","cpa"])
       add(row,"td",(k==="cost" || k==="cpa") && d.cost == null ? "欠測" : value(k,d[k]));
   }
   $("dailyBody").parentElement.parentElement.scrollTop = 0;
-  $("reason").textContent = t.cost == null ? "未記録の日を含むため広告費・CPA は欠測です。日別の数値で該当日を確認できます。" :
-    "指標を選ぶと日別の推移が切り替わります。CPA の分母には広告経由の GA4 完了だけを使います。";
+  $("reason").textContent = t.sessions == null ? "GA4 に未記録の日があり、期間全体の流入分析を保留します。" :
+    t.cost == null ? "広告データに未記録の日を含むため広告費・CPA は欠測です。日別の数値で該当日を確認できます。" :
+    channel !== "all" && !paidChannels.has(channel) ? "このチャネルは広告の対象外です。CPA は算出しません。" :
+    "広告 CPA は広告経由の GA4 完了 1 件あたりの費用です（" + fmt(t.cost) + " 円 ÷ " + fmt(t.paidSubmit) + " 件）。";
   chart();
+}
+
+function drawChannels(days,selectedChannel) {
+  $("comparePeriod").textContent = selected.id + "　" + days[0].date + " 〜 " + days.at(-1).date;
+  const host = $("channels");
+  host.replaceChildren();
+  for (const c of model.channels) {
+    const t = totals(days,c);
+    const row = add(host,"tr",null,c === selectedChannel ? "selected" : "");
+    const btn = add(add(row,"th"),"button",c);
+    btn.setAttribute("aria-pressed", c === selectedChannel);
+    row.onclick = () => {
+      $("channel").value = c;
+      refresh();
+      $("channel").focus({preventScroll:true});
+      $("detail").scrollIntoView();
+    };
+    for (const k of ["sessions","form","formRate","submit","completionRate","cvr","cpa"]) {
+      const cell = add(row,"td",k === "cpa" && t.cost == null ? "欠測" : value(k,t[k]));
+      if (k === "cvr") cell.className = "conversion";
+    }
+  }
 }
 
 function chart() {
   if ($("result").hidden || !daily.length) return;
   for (const b of $("metrics").children) b.setAttribute("aria-pressed", b.dataset.key === metric);
-  const label = names[metric] + " の推移　" + $("channel").selectedOptions[0].text;
+  $("trend").value = metric;
+  const label = trends[metric] + " の推移　" + $("channel").selectedOptions[0].text;
   $("chartLabel").textContent = label;
   $("point").textContent = "";
   const host = $("chart");
@@ -143,7 +186,7 @@ function chart() {
     return node;
   }
   const left = metric === "cpa" ? 80 : 55, right = w-25, bottom = h-28;
-  const factor = metric === "cvr" ? 100 : 1;
+  const factor = rates.has(metric) ? 100 : 1;
   const max = Math.max(1, ...valid.map(d => d[metric]*factor));
   const scale = 10 ** Math.floor(Math.log10(max/4));
   const step = Math.ceil(max/4/scale) * scale;
@@ -153,7 +196,7 @@ function chart() {
     const pos = y(i*step/factor);
     draw("line",{x1:left,x2:right,y1:pos,y2:pos,stroke:"#e0e9e7"});
     draw("text",{x:left-10,y:pos+4,"text-anchor":"end"},
-      fmt(step*i,step<1 ? 1 : 0) + (metric === "cvr" ? "%" : metric === "cpa" ? "円" : ""));
+      fmt(step*i,step<1 ? 1 : 0) + (rates.has(metric) ? "%" : metric === "cpa" ? "円" : ""));
   }
   const ticks = Math.max(2, Math.min(daily.length, Math.floor((right-left)/66)+1));
   const indices = new Set(Array.from({length:ticks},(_,i) => Math.round((daily.length-1)*i/(ticks-1))));
@@ -184,6 +227,9 @@ function chart() {
 $("asOf").textContent = model.asOf;
 for (const warning of model.warnings) add($("warnings"),"li",warning);
 if (model.warnings.length) $("warning").textContent = "　欠測の記録 " + model.warnings.length + " 件（末尾に詳細）";
+$("warning").onclick = () => { $("method").open = true; };
+for (const [key,name] of Object.entries(trends)) $("trend").add(new Option(name,key));
+$("trend").onchange = () => { metric = $("trend").value; chart(); };
 $("channel").add(new Option("全チャネル","all"));
 for (const c of model.channels) $("channel").add(new Option(c,c));
 for (const [key,label] of Object.entries(names)) {

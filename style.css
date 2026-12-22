@@ -32,9 +32,17 @@ thead{background:#edf3f1;color:var(--muted);font-size:12px}
 th{font-weight:600}
 th:first-child{text-align:left}
 tbody tr{border-top:1px solid var(--line)}
-#progress tr.selected{background:#f1faf6;box-shadow:inset 4px 0 var(--accent)}
-#progress tbody tr:hover{background:var(--fill)}
-#progress tbody tr{cursor:pointer}
+#progress tr.selected,#funnel tr.selected{background:#f1faf6;box-shadow:inset 4px 0 var(--accent)}
+#progress tbody tr:hover,#funnel tbody tr:hover{background:var(--fill)}
+#progress tbody tr,#funnel tbody tr{cursor:pointer}
+#comparison:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;background:#e5f1ed;border-radius:10px;margin:14px 0 0;padding:14px 18px}
+#comparison b{margin-left:auto}
+#trend{height:32px;font-size:13px;padding:0 5px}
+#point{margin-left:auto}
+#channelPanel{margin-top:24px}
+#funnel th,#funnel td{padding:9px 16px}
+#funnel button{padding:0;font-weight:600;color:var(--accent)}
+.conversion{font-weight:700;color:var(--accent);background:#e6f5ee66}
 #progress th button{font-weight:700;font-size:15px;padding:7px 10px;margin:-7px -10px}
 #progress th button span{margin-left:10px;font-size:12px;font-weight:500;color:var(--muted)}
 #progress td:nth-child(2){font-size:16px;font-weight:650}
@@ -72,7 +80,7 @@ select,input[type=date],#ranges{border:1px solid #b8cbca;border-radius:7px;backg
 #records{border-top:1px solid var(--line)}
 summary{padding:12px 20px;font-weight:600;color:var(--accent);border-radius:12px}
 #records .scroll{max-height:320px}
-#daily th,#daily td{padding:7px 20px}
+#daily th,#daily td{padding:7px 14px}
 #daily thead{position:sticky;top:0}
 #method{background:#e9f0ee;border-radius:12px}
 dl{padding:0 22px 12px;display:grid;grid-template-columns:9em auto;gap:10px;line-height:1.8;font-size:13px}
@@ -117,6 +125,11 @@ footer.wrap{padding:24px 0 40px}
   #metrics strong{font-size:18px}
   #chart{margin:4px 10px;height:185px}
   .chart-title,#reconciliation{margin:8px 12px}
+  #chartLabel{width:100%}
+  #point{font-size:12px}
+  #comparison:not([hidden]){font-size:13px;gap:4px;padding:12px}
+  #comparison span{width:100%}
+  #funnel th,#funnel td{padding:9px 10px}
   .inset{padding:8px 12px}
   dl{grid-template-columns:1fr;gap:4px;padding:0 12px}
   dd{margin-bottom:10px}

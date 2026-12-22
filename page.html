@@ -11,7 +11,7 @@
 <header>
   <div class="wrap heading">
     <h1><svg viewBox="0 0 34 34" width="30" height="30" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#224d46"/><path d="M8 25V17H12V25 M15 25V12H19V25 M22 25V7H26V25" fill="#b9f7d3"/></svg>講座の募集状況</h1>
-    <span class="stamp">架空データ　<time id="asOf"></time> 時点</span>
+    <span class="stamp">集計基準日　<time id="asOf"></time></span>
   </div>
 </header>
 <main class="wrap">
@@ -27,7 +27,8 @@
         <tbody id="terms"></tbody>
       </table>
     </div>
-    <p class="note">募集回を選ぶと下の分析が切り替わります。棒は申込実績の達成率、縦線は募集期間の経過率です。<span id="warning"></span></p>
+    <p class="note">棒は申込実績の達成率、縦線は募集期間の経過率です。募集回を選ぶと下の分析が切り替わります。<a id="warning" href="#method"></a></p>
+    <div id="comparison" hidden aria-live="polite"></div>
   </section>
   <section id="detail" aria-labelledby="analysisTitle">
     <div class="heading">
@@ -46,31 +47,45 @@
       <div id="result">
         <p id="reconciliation" aria-live="polite"></p>
         <div id="metrics" role="group" aria-label="グラフに表示する指標"></div>
-        <div class="heading chart-title"><h3 id="chartLabel"></h3><span id="point"></span></div>
+        <div class="heading chart-title">
+          <h3 id="chartLabel"></h3>
+          <select id="trend" aria-label="グラフの指標"></select>
+          <span id="point"></span>
+        </div>
         <div id="chart"></div>
         <p class="note inset" id="reason"></p>
         <details id="records">
           <summary>日別の数値を見る</summary>
           <div class="scroll">
-            <table id="daily"><thead><tr><th>日付</th><th>セッション</th><th>遷移</th><th>GA4 完了</th><th>CVR</th><th>広告費</th><th>CPA</th></tr></thead>
+            <table id="daily"><thead><tr><th>日付</th><th>セッション</th><th>遷移</th><th>遷移率</th><th>GA4 完了</th><th>完了率</th><th>CVR</th><th>広告費</th><th>CPA</th></tr></thead>
             <tbody id="dailyBody"></tbody></table>
           </div>
         </details>
       </div>
+    </div>
+    <div id="channelPanel">
+      <div class="heading"><h2>チャネル別の転換率</h2><span class="note" id="comparePeriod"></span></div>
+      <div class="sheet scroll">
+        <table id="funnel">
+          <thead><tr><th>チャネル</th><th>セッション</th><th>遷移</th><th>遷移率</th><th>GA4 完了</th><th>完了率</th><th>CVR</th><th>広告 CPA</th></tr></thead>
+          <tbody id="channels"></tbody>
+        </table>
+      </div>
+      <p class="note">各行を選ぶと上のグラフに反映します。遷移率はフォーム遷移 ÷ セッション、完了率は GA4 完了 ÷ フォーム遷移、CVR は GA4 完了 ÷ セッションです。</p>
     </div>
   </section>
   <details id="method">
     <summary>計算方法と欠測の扱い</summary>
     <dl>
       <dt>目標とペース</dt><dd>申込システムの実数を目標で割り、開始日と終了日を含めた経過日数の割合と比較します。一定のペースで集めると仮定し、下回る募集回を「遅れ」とします。必要件数は目標までの不足分を翌日以降の残日数で割り、切り上げます。終了した回は達成・未達で判定します。</dd>
-      <dt>実績と GA4</dt><dd>実績はチャネルごとに配分せず、募集回で集計します。GA4 の申込完了は計測イベント数です。集計元が違うため一致しない場合があります。流入分析は募集期間内が対象です。</dd>
+      <dt>実績と GA4</dt><dd>申込システムの実績は募集回で集計します。チャネル別の GA4 申込完了は計測イベント数です。計測漏れや記録日のずれで実績と異なることがあります。流入分析は募集期間内が対象です。前回がある講座では両方で観測済みの同じ日数を開始日から比較します。</dd>
       <dt>CVR と CPA</dt><dd>CVR は GA4 申込完了数 ÷ セッション数。CPA は広告費 ÷ 広告経由の GA4 申込完了数で、獲得単価の概算です。Google 広告は Paid Search、Meta・X 広告は Paid Social に対応します。全チャネルを選んでも CPA の分母はこの2チャネルだけです。期間内の合計から比率を算出します。</dd>
       <dt>値のない日</dt><dd>分母ゼロや非広告チャネルの CPA は「—」です。GA4 の一部チャネルに行がない日はセッションゼロ、全チャネルに行がない日は未計測とします。広告行が不足する期間は対象の費用と CPA を欠測として扱います。</dd>
     </dl>
     <ul id="warnings"></ul>
   </details>
 </main>
-<footer class="wrap">PJT02　/　検証用の試作　・　集計はこの端末内で完結します</footer>
+<footer class="wrap">PJT02　/　集計はこの端末内で完結します。データを含む HTML の共有先にご注意ください。</footer>
 <script id="source" type="application/json">{{data}}</script>
 <script>{{metrics.js}}</script>
 <script>{{view.js}}</script>
