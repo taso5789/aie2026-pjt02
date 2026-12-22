@@ -81,6 +81,7 @@ select,input[type=date],#ranges{border:1px solid #b8cbca;border-radius:7px;backg
 #chart svg{display:block;width:100%;height:100%;overflow:visible}
 #chart text{fill:var(--muted);font-size:12px}
 .inset{padding:4px 22px 16px}
+#adDetails{margin-top:-14px}
 #records{border-top:1px solid var(--line)}
 summary{padding:12px 20px;font-weight:600;color:var(--accent);border-radius:12px}
 #records .scroll{max-height:320px}

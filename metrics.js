@@ -11,7 +11,7 @@ function sum(values) {
 
 function totals(days, channel = "all") {
   const apps = sum(days.map(d => d.apps));
-  const incomplete = days.some(d => !Object.keys(d.channels).length);
+  const missingDay = days.some(d => !Object.keys(d.channels).length);
   const all = channel === "all";
   const paid = all || paidChannels.has(channel);
   const rows = days.flatMap(d => Object.entries(d.channels)
@@ -19,14 +19,17 @@ function totals(days, channel = "all") {
   const ads = rows.filter(([key]) => paidChannels.has(key));
   // In a recorded GA4 day a channel with no sessions has no row.
   const column = (source, index) =>
-    !days.length || incomplete ? null : source.length ? sum(source.map(([, v]) => v[index])) : 0;
+    !days.length || missingDay ? null : source.length ? sum(source.map(([, v]) => v[index])) : 0;
   const sessions = column(rows, 0);
   const form = column(rows, 1);
   const submit = column(rows, 2);
-  const paidSubmit = column(ads, 2);
-  const cost = paid ? column(ads, 3) : 0;
+  const paidSubmit = submit == null ? null : column(ads, 2);
+  // The last three columns come from ad platforms. GA4 gaps affect only the denominator.
+  const adColumn = index => paid && ads.length ? column(ads, index) : null;
+  const cost = paid ? adColumn(3) : 0;
   return {
     apps, sessions, form, submit, paidSubmit, cost,
+    impressions: adColumn(4), clicks: adColumn(5),
     cvr: ratio(submit, sessions), cpa: paid ? ratio(cost, paidSubmit) : null,
     formRate: ratio(form, sessions), completionRate: ratio(submit, form),
   };

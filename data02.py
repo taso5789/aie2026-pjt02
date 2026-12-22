@@ -11,6 +11,7 @@ from zipfile import BadZipFile, ZipFile
 CHANNELS = ("Paid Search", "Paid Social", "Organic Search", "Organic Social",
             "Direct", "Referral", "Unassigned")
 ADS = {"Paid Search": ("Google広告",), "Paid Social": ("Meta広告", "X広告")}
+AD_FIELDS = ("cost_jpy", "impressions", "clicks")
 PLATFORMS = {platform for group in ADS.values() for platform in group}
 FILES = ("course_master.csv", "ga4_daily.csv", "applications_daily.csv", "ads_daily.csv")
 
@@ -44,12 +45,13 @@ def _day(text, compact):
     return day
 
 
-def _rows(files, name, fields, numbers, dates=("date",)):
+def _rows(files, name, fields, numbers, dates=("date",), *, optional_numbers=()):
     """使用する列の型を検査する。日付の書式は GA4 だけ YYYYMMDD。"""
     reader = csv.DictReader(StringIO(files[name].decode("utf-8-sig"), newline=""), strict=True)
-    required = (*fields, *numbers, *dates)
     try:
         header = reader.fieldnames or []
+        numbers = (*numbers, *(k for k in optional_numbers if k in header))
+        required = (*fields, *numbers, *dates)
         missing = set(required).difference(header)
         if missing:
             raise ValueError(f"列がありません（{', '.join(sorted(missing))}）")
@@ -127,10 +129,11 @@ def _daily(files, terms):
             raise ValueError(f"申込の重複: {key[0]}, {key[1]}")
         apps[key] = row["applications"]
 
-    costs = defaultdict(lambda: defaultdict(int))
+    ads = defaultdict(lambda: defaultdict(dict))
     seen = set()
     for row in _rows(files, "ads_daily.csv",
-                     ("term_id", "course_id", "platform", "campaign_name"), ("cost_jpy",)):
+                     ("term_id", "course_id", "platform", "campaign_name"), ("cost_jpy",),
+                     optional_numbers=("impressions", "clicks")):
         key = _term_day(terms, row)
         platform = row["platform"]
         if platform not in PLATFORMS:
@@ -139,18 +142,28 @@ def _daily(files, terms):
         if campaign in seen:
             raise ValueError(f"広告の重複: {key[1]}, {platform}, {row['campaign_name']}")
         seen.add(campaign)
-        costs[key][platform] += row["cost_jpy"]
-    return ga4, apps, costs
+        amounts = ads[key][platform]
+        for field in AD_FIELDS:
+            if field in row:
+                amounts[field] = amounts.get(field, 0) + row[field]
+    return ga4, apps, ads
 
 
-def _channels(observed, costs):
-    if not observed:
-        return {}
+def _channels(observed, ads):
+    """GA4 の観測有無によらず、対象の媒体がそろった広告指標を保持する。"""
     channels = {}
     for channel in CHANNELS:
+        # GA4 は行を省略したチャネルだけゼロ。全チャネルが欠けた日は不明。
+        traffic = observed.get(channel, (0, 0, 0)) if observed else (None, None, None)
         platforms = ADS.get(channel, ())
-        cost = sum(costs[p] for p in platforms) if all(p in costs for p in platforms) else None
-        channels[channel] = [*observed.get(channel, (0, 0, 0)), cost]
+        if not platforms:
+            channels[channel] = [*traffic, 0]
+            continue
+        values = []
+        for field in AD_FIELDS:
+            amounts = [ads.get(p, {}).get(field) for p in platforms]
+            values.append(None if None in amounts else sum(amounts))
+        channels[channel] = [*traffic, *values]
     return channels
 
 
@@ -158,8 +171,8 @@ def load_data(source: Path) -> dict:
     """配布 ZIP または CSV フォルダを読み、募集期間内の各暦日を返す。"""
     files = _read_files(source)
     terms = _master(files)
-    ga4, apps, costs = _daily(files, terms)
-    as_of = max((day for table in (ga4, apps, costs) for _, day in table), default=None)
+    ga4, apps, ads = _daily(files, terms)
+    as_of = max((day for table in (ga4, apps, ads) for _, day in table), default=None)
     if as_of is None:
         raise ValueError("日次データがありません")
 
@@ -172,7 +185,7 @@ def load_data(source: Path) -> dict:
             day = start + timedelta(days=offset)
             actual = apps.get((tid, day))
             observed = ga4.get((term["landing_page"], day))
-            spend = costs.get((tid, day), {})
+            spend = ads.get((tid, day), {})
             if actual is None:
                 warnings.append(f"{tid} {day} 申込実績が未記録です。")
             if not observed:

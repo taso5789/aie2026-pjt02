@@ -132,6 +132,10 @@ function refresh() {
   }
   const days = selected.days.filter(d => start <= d.date && d.date <= end);
   const all = totals(days), t = channel === "all" ? all : totals(days,channel);
+  const paid = channel === "all" || paidChannels.has(channel);
+  $("adDetails").hidden = !paid;
+  $("adDetails").textContent = paid ?
+    "広告媒体の集計　表示回数 " + fmt(t.impressions) + "　／　クリック数 " + fmt(t.clicks) : "";
   drawChannels(days,channel);
   daily = days.map(d => ({date:d.date,...totals([d],channel)}));
   $("reconciliation").textContent = days.length + "日間の全チャネル合計　申込実績 " + fmt(all.apps) +
@@ -154,7 +158,9 @@ function refresh() {
       add(row,"td",(k==="cost" || k==="cpa") && d.cost == null ? "欠測" : value(k,d[k]));
   }
   $("dailyBody").parentElement.parentElement.scrollTop = 0;
-  $("reason").textContent = t.sessions == null ? "GA4 に未記録の日があり、期間全体の流入分析を保留します。" :
+  $("reason").textContent = t.sessions == null ?
+    "GA4 に未記録の日があるため、流入・転換率・CPA は算出できません。" +
+      (paid && t.cost == null ? " 広告の記録も不足しています。" : "") :
     t.cost == null ? "広告データに未記録の日を含むため広告費・CPA は欠測です。日別の数値で該当日を確認できます。" :
     channel !== "all" && !paidChannels.has(channel) ? "このチャネルは広告の対象外です。CPA は算出しません。" :
     t.paidSubmit === 0 ? "広告経由の GA4 完了が 0 件のため、CPA は算出できません。" :

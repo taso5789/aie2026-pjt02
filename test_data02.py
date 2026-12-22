@@ -65,14 +65,15 @@ class TestData02(unittest.TestCase):
         self.assertEqual(day["apps"], 2)
         self.assertEqual(sum(row[2] for row in day["channels"].values()), 4)
         self.assertEqual(set(day["channels"]), set(data["channels"]))
-        self.assertEqual(day["channels"]["Paid Social"], [18, 4, 3, 51])
-        self.assertEqual(day["channels"]["Paid Search"], [0, 0, 0, 0])
+        self.assertEqual(day["channels"]["Paid Social"], [18, 4, 3, 51, None, None])
+        self.assertEqual(day["channels"]["Paid Search"], [0, 0, 0, 0, None, None])
 
     def test_missing_day_is_not_zero(self):
         data = load_data(self.source)
         absent = data["terms"][0]["days"][1]
         self.assertIsNone(absent["apps"])
-        self.assertEqual(absent["channels"], {})
+        self.assertEqual(absent["channels"]["Paid Search"], [None] * 6)
+        self.assertEqual(absent["channels"]["Direct"], [None, None, None, 0])
         warnings = "\n".join(data["warnings"])
         self.assertIn("2024-02-29 GA4", warnings)
         self.assertIn("2024-02-29 申込", warnings)
@@ -82,7 +83,7 @@ class TestData02(unittest.TestCase):
         self.write(ADS, EXAMPLE[ADS].split("2024-02-28,c1,t1,X広告")[0])
         data = load_data(self.source)
         channels = data["terms"][0]["days"][0]["channels"]
-        self.assertEqual(channels["Paid Social"], [18, 4, 3, None])
+        self.assertEqual(channels["Paid Social"], [18, 4, 3, None, None, None])
         self.assertEqual(channels["Paid Search"][3], 0)
         self.assertIn("2024-02-28 広告 1 媒体（X広告）", "\n".join(data["warnings"]))
 
@@ -122,8 +123,26 @@ class TestData02(unittest.TestCase):
         self.write(APPS, EXAMPLE[APPS] + "2024-03-02,c1,t2,1\n")
         data = load_data(self.source)
         self.assertEqual(data["asOf"], "2024-03-02")
-        self.assertEqual(data["terms"][1]["days"][-1],
-                         {"date": "2024-03-02", "apps": 1, "channels": {}})
+        day = data["terms"][1]["days"][-1]
+        self.assertEqual((day["date"], day["apps"]), ("2024-03-02", 1))
+        self.assertEqual(day["channels"]["Paid Social"], [None] * 6)
+
+    def test_ga4_outage_keeps_platform_measures_across_campaigns(self):
+        self.write(GA4, "\n".join(r for r in EXAMPLE[GA4].splitlines() if not r.startswith("20240228")))
+        rows = EXAMPLE[ADS].splitlines()
+        self.write(ADS, "\n".join([rows[0] + ",impressions,clicks"] +
+                                  [r + ",200,4" for r in rows[1:]]))
+        day = load_data(self.source)["terms"][0]["days"][0]
+        self.assertEqual(day["channels"]["Paid Social"], [None, None, None, 51, 600, 12])
+        self.assertEqual(day["channels"]["Paid Search"], [None, None, None, 0, 200, 4])
+        self.assertEqual(day["apps"], 2)
+
+    def test_ad_count_columns_are_validated_if_present(self):
+        header, row = EXAMPLE[ADS].splitlines()[:2]
+        for key in ("impressions", "clicks"):
+            self.write(ADS, f"{header},{key}\n{row},-1\n")
+            with self.assertRaisesRegex(ValueError, key):
+                load_data(self.source)
 
     def test_duplicate_keys_rejected_in_all_four_tables(self):
         for name, text in EXAMPLE.items():

@@ -75,6 +75,24 @@ test('一部チャネルがない日は当該チャネルの流入ゼロとし�
   check(totals([partial[1]], 'Direct'), { apps: 5, sessions: 0, submit: 0, cvr: null });
 });
 
+test('GA4 だけが欠測しても、広告費・表示回数・クリック数・本申込を残す', () => {
+  const data = [
+    {apps: 5, channels: {[search]: [100, 20, 3, 500, 300, 45], [social]: [80, 10, 2, 400, 240, 28]}},
+    {apps: 2, channels: {[search]: [null,null,null,200,100,20], [social]: [null,null,null,0,0,0]}},
+  ];
+  check(totals(data), {apps:7, sessions:null, form:null, submit:null, paidSubmit:null,
+    cvr:null, cpa:null, cost:1100, impressions:640, clicks:93});
+  check(totals(data,search), {cost:700, impressions:400, clicks:65, cpa:null});
+  check(totals([data[1]],social), {cost:0, impressions:0, clicks:0, cpa:null});
+  check(totals([data[0]],search), {cost:500, cpa:500/3, submit:3});
+});
+
+test('広告の追加列が欠けても独立した費用、件数、CPA は維持する', () => {
+  const single = [{apps:2,channels:{[search]:[20,4,2,100,null,5], [social]:[0,0,0,0,0,0]}}];
+  check(totals(single), {cost:100, cpa:50, impressions:null, clicks:5});
+  check(totals(single,'Direct'), {impressions:null, clicks:null, cpa:null});
+});
+
 test('観測された 0 と未観測を区別し、広告送信ゼロなら CPA は計算しない', () => {
   const zero = [{ ...days[0], apps: 0, channels: {
     [search]: [20, 1, 0, 100], [social]: [0, 0, 0, 0], Direct: [10, 8, 7, 0],

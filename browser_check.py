@@ -1,5 +1,8 @@
 """自作データで画面操作を確認する。要 Playwright。"""
 import argparse
+import csv
+import re
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -7,7 +10,64 @@ from playwright.sync_api import sync_playwright
 
 from build import render
 from data02 import load_data
-from demo import generate
+from demo import AS_OF, generate
+
+
+def check_ad_totals(page, rows):
+    """表示期間と広告チャネルを絞った元の広告 CSV から期待値を求める。"""
+    cost = sum(int(r["cost_jpy"]) for r in rows)
+    assert page.inner_text("[data-key=cpa] small") == f"広告費 {cost:,}円"
+    assert page.is_visible("#adDetails")
+    details = page.inner_text("#adDetails")
+    for label, column in (("表示回数", "impressions"), ("クリック数", "clicks")):
+        total = sum(int(r[column]) for r in rows)
+        assert re.search(rf"{label}\s*{total:,}(?![\d,])", details), (label, total, details)
+
+
+def check_missing_ga4(page, folder):
+    # 一時デモで LAB01 の最終日だけ、GA4 の全 7 チャネルを取り込み前に除く。
+    source = folder / "missing_ga4"
+    generate(source)
+    ga4 = source / "ga4_daily.csv"
+    lines = ga4.read_text(encoding="utf-8").splitlines(keepends=True)
+    prefix = f"{AS_OF:%Y%m%d},/demo/LAB01/,"
+    kept = [line for line in lines if not line.startswith(prefix)]
+    assert len(lines) - len(kept) == 7
+    ga4.write_text("".join(kept), encoding="utf-8")
+
+    start = (AS_OF - timedelta(days=6)).isoformat()
+    end = AS_OF.isoformat()
+
+    def week(name):
+        with (source / name).open(encoding="utf-8", newline="") as stream:
+            return [r for r in csv.DictReader(stream)
+                    if r["term_id"] == "LAB01-2030" and start <= r["date"] <= end]
+
+    ads = week("ads_daily.csv")
+    apps = week("applications_daily.csv")
+    assert len(ads) == 7 * 3 and len(apps) == 7
+    html = source / "dashboard.html"
+    html.write_text(render(load_data(source)), encoding="utf-8")
+    page.goto(html.as_uri())
+    page.locator("#terms tr", has_text="LAB01-2030").click()
+    page.click("#ranges [data-count='7']")
+    actual = sum(int(r["applications"]) for r in apps)
+    assert f"申込実績 {actual:,} 件" in page.inner_text("#reconciliation")
+    check_ad_totals(page, ads)
+    assert page.inner_text("[data-key=cpa] strong") == "—"
+    assert "GA4" in page.inner_text("#reason")
+    page.click("#records summary")
+    last = page.locator("#dailyBody tr").last
+    assert last.locator("th").inner_text() == end
+    last_cost = sum(int(r["cost_jpy"]) for r in ads if r["date"] == end)
+    assert last.locator("td").all_inner_texts()[6:8] == [f"{last_cost:,}", "—"]
+
+    for channel, platforms in (("Paid Search", {"Google広告"}), ("Paid Social", {"Meta広告", "X広告"})):
+        page.select_option("#channel", channel)
+        check_ad_totals(page, [r for r in ads if r["platform"] in platforms])
+        assert page.inner_text("[data-key=cpa] strong") == "—"
+    page.select_option("#channel", "Direct")
+    assert page.is_hidden("#adDetails")
 
 
 def check(browser, folder):
@@ -75,6 +135,7 @@ def check(browser, folder):
         assert page.evaluate("""document.querySelector('#chart svg').viewBox.baseVal.width ===
                                 document.querySelector('#chart').clientWidth""")
         assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
+    check_missing_ga4(page, folder)
     assert not errors, errors
     page.close()
 
@@ -86,5 +147,8 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp, sync_playwright() as engine:
         browser = engine.chromium.launch(channel="chrome" if args.chrome else None)
         check(browser, Path(tmp))
-        print("画面操作の確認に合格", browser.version)
+        try:
+            print("画面操作の確認に合格", browser.version)
+        except UnicodeEncodeError:
+            print("Browser checks passed", browser.version)
         browser.close()
