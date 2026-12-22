@@ -51,9 +51,13 @@ function progress(term, asOf) {
 
 // Match by stable course ID and elapsed days, even when target or duration changes.
 function previousComparison(term, terms) {
-  const previous = terms.filter(t => t.courseId === term.courseId && t.end < term.start)
-    .sort((a, b) => b.end.localeCompare(a.end))[0];
-  if (!previous) return null;
+  const eligible = terms.filter(t => t.courseId === term.courseId && t.end < term.start);
+  if (!eligible.length || !term.days.length) return null;
+  const latest = eligible.reduce((end, t) => t.end > end ? t.end : end, "");
+  const candidates = eligible.filter(t => t.end === latest);
+  // Master row order cannot determine which of several simultaneous rounds to compare.
+  if (candidates.length > 1) return {ambiguous: candidates.map(t => t.id).sort()};
+  const [previous] = candidates;
   const length = Math.min(previous.days.length, term.days.length);
   if (!length) return null;
   const snapshot = t => {

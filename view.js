@@ -94,7 +94,11 @@ function selectTerm(t) {
   const panel = $("comparison");
   panel.hidden = !compare;
   panel.replaceChildren();
-  if (compare) {
+  if (compare?.ambiguous) {
+    add(panel,"strong","前回との比較を保留");
+    add(panel,"span","直近の締切日が同じ募集回が複数あります。候補は " +
+      compare.ambiguous.join("、") + " です。");
+  } else if (compare) {
     const label = k => fmt(k.apps) + " 件（" + pct(k.rate) + "）";
     add(panel,"strong","募集開始から " + compare.length + " 日間で比較");
     add(panel,"span","選択回 " + t.id + "　" + label(compare.current));

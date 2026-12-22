@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from random import Random
 
+from cli_output import configure_output
 from data02 import ADS
 
 
@@ -90,6 +91,7 @@ def generate(directory: Path, scale: int = 1):
 
 
 if __name__ == "__main__":
+    configure_output()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, nargs="?", default=Path("demo_data"),
                         help="新規フォルダ名（既定 demo_data）")

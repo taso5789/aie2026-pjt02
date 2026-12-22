@@ -46,7 +46,7 @@ def _day(text, compact):
 
 
 def _rows(files, name, fields, numbers, dates=("date",), *, optional_numbers=()):
-    """使用する列の型を検査する。日付の書式は GA4 だけ YYYYMMDD。"""
+    """使用する列の型を検査し、CSV の行番号と行データを返す。"""
     reader = csv.DictReader(StringIO(files[name].decode("utf-8-sig"), newline=""), strict=True)
     try:
         header = reader.fieldnames or []
@@ -71,16 +71,16 @@ def _rows(files, name, fields, numbers, dates=("date",), *, optional_numbers=())
                 row[field] = int(value)
             for field in dates:
                 row[field] = _day(row[field], name == "ga4_daily.csv")
-            yield row
+            yield reader.line_num, row
     except (csv.Error, ValueError) as exc:
         raise ValueError(f"{name} {reader.line_num} 行目付近: {exc}") from exc
 
 
 def _master(files):
     terms = {}
-    for row in _rows(files, "course_master.csv",
-                     ("term_id", "course_id", "course_name", "landing_page"),
-                     ("target_applications",), ("recruitment_start", "recruitment_end")):
+    for _, row in _rows(files, "course_master.csv",
+                        ("term_id", "course_id", "course_name", "landing_page"),
+                        ("target_applications",), ("recruitment_start", "recruitment_end")):
         tid = row["term_id"]
         start, end = row["recruitment_start"], row["recruitment_end"]
         if tid in terms:
@@ -110,20 +110,29 @@ def _term_day(terms, row):
 
 
 def _daily(files, terms):
-    pages = {term["landing_page"] for term in terms.values()}
+    periods = defaultdict(list)
+    for term in terms.values():
+        periods[term["landing_page"]].append((term["recruitment_start"], term["recruitment_end"]))
     ga4 = defaultdict(dict)
     metrics = ("sessions", "keyEvents_form_start", "keyEvents_application_submit")
-    for row in _rows(files, "ga4_daily.csv", ("landingPage", "sessionDefaultChannelGroup"), metrics):
-        key = row["landingPage"], row["date"]
+    for line, row in _rows(files, "ga4_daily.csv", ("landingPage", "sessionDefaultChannelGroup"), metrics):
+        lp, day = row["landingPage"], row["date"]
         channel = row["sessionDefaultChannelGroup"]
-        if key[0] not in pages or channel not in CHANNELS:
-            raise ValueError(f"未知の LP またはチャネル: {key[0]}, {channel}")
-        if channel in ga4[key]:
-            raise ValueError(f"GA4 の重複: {key[0]}, {key[1]}, {channel}")
-        ga4[key][channel] = [row[m] for m in metrics]
+        if lp not in periods or channel not in CHANNELS:
+            raise ValueError(f"未知の LP またはチャネル: {lp}, {channel}")
+        # 募集期間外でも LP への訪問はあるが、申込フォームは閉じている。
+        forms, submits = row["keyEvents_form_start"], row["keyEvents_application_submit"]
+        if (forms or submits) and not any(start <= day <= end for start, end in periods[lp]):
+            raise ValueError(
+                f"ga4_daily.csv {line} 行目　{day} {lp} {channel} は募集期間外ですが、"
+                f"フォーム遷移 {forms} 件、申込完了 {submits} 件があります。"
+                "日付、LP、マスタの募集期間を確認してください。")
+        if channel in ga4[lp, day]:
+            raise ValueError(f"GA4 の重複: {lp}, {day}, {channel}")
+        ga4[lp, day][channel] = [row["sessions"], forms, submits]
 
     apps = {}
-    for row in _rows(files, "applications_daily.csv", ("term_id", "course_id"), ("applications",)):
+    for _, row in _rows(files, "applications_daily.csv", ("term_id", "course_id"), ("applications",)):
         key = _term_day(terms, row)
         if key in apps:
             raise ValueError(f"申込の重複: {key[0]}, {key[1]}")
@@ -131,9 +140,9 @@ def _daily(files, terms):
 
     ads = defaultdict(lambda: defaultdict(dict))
     seen = set()
-    for row in _rows(files, "ads_daily.csv",
-                     ("term_id", "course_id", "platform", "campaign_name"), ("cost_jpy",),
-                     optional_numbers=("impressions", "clicks")):
+    for _, row in _rows(files, "ads_daily.csv",
+                        ("term_id", "course_id", "platform", "campaign_name"), ("cost_jpy",),
+                        optional_numbers=("impressions", "clicks")):
         key = _term_day(terms, row)
         platform = row["platform"]
         if platform not in PLATFORMS:

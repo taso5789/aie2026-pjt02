@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from zipfile import BadZipFile
 
+from cli_output import configure_output
 from data02 import load_data
 
 HERE = Path(__file__).resolve().parent
@@ -41,4 +42,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_output()
     main()

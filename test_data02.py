@@ -59,6 +59,35 @@ class TestData02(unittest.TestCase):
         self.assertEqual(second["days"][0]["channels"]["Direct"], [20, 5, 2, 0])
         self.assertEqual(second["days"][0]["apps"], 0)
 
+    def test_ga4_visits_outside_periods_and_events_on_all_boundaries(self):
+        self.write(GA4, EXAMPLE[GA4] +
+                   "20240229,/demo/,Direct,30,7,4\n"
+                   "20240310,/demo/,Direct,40,8,5\n"
+                   "20240311,/demo/,Direct,50,0,0\n")
+        data = load_data(self.source)
+        self.assertEqual(data["asOf"], "2024-03-11")
+        first, second = data["terms"]
+        for term, starts, ends in ((first, [8, 1, 1], [30, 7, 4]),
+                                   (second, [20, 5, 2], [40, 8, 5])):
+            self.assertEqual(term["days"][0]["channels"]["Direct"][:3], starts)
+            self.assertEqual(term["days"][-1]["channels"]["Direct"][:3], ends)
+
+    def test_ga4_wrong_year_reports_csv_line_even_if_other_channels_remain(self):
+        self.write(GA4, EXAMPLE[GA4].replace("20240228,/demo/,Paid Social",
+                                             "\n20230228,/demo/,Paid Social"))
+        with self.assertRaisesRegex(ValueError,
+                                    r"ga4_daily\.csv 4 行目.*2023-02-28 /demo/ Paid Social.*募集期間外"):
+            load_data(self.source)
+
+    def test_ga4_event_in_gap_rejected_even_while_other_lp_is_recruiting(self):
+        self.write(MASTER, EXAMPLE[MASTER].replace("2024-02-29", "2024-02-28") +
+                   "t3,c2,別の講座,/other/,2024-02-29,2024-03-01,15\n")
+        for forms, submits in ((1, 0), (0, 1)):
+            with self.subTest(forms=forms, submits=submits):
+                self.write(GA4, EXAMPLE[GA4] + f"20240229,/demo/,Direct,8,{forms},{submits}\n")
+                with self.assertRaisesRegex(ValueError, fr"募集期間外.*フォーム遷移 {forms} 件、申込完了 {submits} 件"):
+                    load_data(self.source)
+
     def test_real_applications_are_not_allocated_or_inflated(self):
         data = load_data(self.source)
         day = data["terms"][0]["days"][0]

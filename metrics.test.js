@@ -17,6 +17,20 @@ test('前回は同一講座の直前の回に限り、短い方の日数にそ�
   assert.equal(previousComparison(c,[c,other]), null);
   assert.equal(previousComparison(c,[{...b,days:[{apps:null}]}]).previous.rate, null);
 });
+
+test('直近の締切日が同じ候補はマスタの行順によらず列挙し、前回比を保留する', () => {
+  const first = {courseId:'c1', id:'t1', end:'2024-02-29', target:20, days:[{apps:2}]};
+  const second = {...first, id:'t0', days:[{apps:16}]};
+  const current = {...first, id:'t2', start:'2024-03-01', end:'2024-03-10', days:[{apps:10}]};
+  const terms = [first, second, current, {...first,id:'old',end:'2024-02-28'},
+    {...first,id:'other',courseId:'c2'}, {...first,id:'overlap',end:current.start}];
+  for (const rows of [terms, [...terms].reverse()]) {
+    assert.deepEqual(previousComparison(current, rows), {ambiguous:['t0','t1']});
+    const next = {...current, id:'next', start:'2024-03-11', end:'2024-03-15'};
+    assert.equal(previousComparison(next, rows).id, 't2');
+  }
+});
+
 const days = [
   { date: '2024-02-28', apps: 7, channels: {
     [search]: [100, 40, 8, 2400], [social]: [50, 20, 3, 300], Direct: [50, 10, 5, 0],

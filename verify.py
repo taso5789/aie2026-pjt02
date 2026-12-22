@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
 
+from cli_output import configure_output
 from data02 import _read_files
 
 
@@ -55,6 +56,8 @@ def load_reference(db, source):
     def rows(name):
         reader = csv.DictReader(StringIO(files[name].decode("utf-8-sig"), newline=""), strict=True)
         for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"{name} {reader.line_num} 行目の列数が一致しません")
             record = {k: v.strip() for k, v in row.items()}
             if name == "ads_daily.csv":
                 for field in AD_FIELDS:
@@ -64,17 +67,18 @@ def load_reference(db, source):
     db.executescript("""
         CREATE TABLE master(term_id TEXT PRIMARY KEY, course_id TEXT, course_name TEXT, landing_page TEXT,
                             recruitment_start TEXT, recruitment_end TEXT, target_applications INTEGER);
-        CREATE TABLE apps(day TEXT, term TEXT, n INTEGER, PRIMARY KEY(term, day));
+        CREATE TABLE apps(day TEXT, term TEXT, course_id TEXT, n INTEGER, PRIMARY KEY(term, day));
         CREATE TABLE ga(day TEXT, lp TEXT, channel TEXT, visits INTEGER, form INTEGER,
                         completed INTEGER, PRIMARY KEY(lp, day, channel));
-        CREATE TABLE ads(day TEXT, term TEXT, platform TEXT, cost INTEGER, impressions INTEGER, clicks INTEGER);
+        CREATE TABLE ads(day TEXT, term TEXT, course_id TEXT, platform TEXT, cost INTEGER,
+                         impressions INTEGER, clicks INTEGER);
         CREATE INDEX by_term ON ads(term, day);
     """)
     db.executemany("""
         INSERT INTO master VALUES (:term_id, :course_id, :course_name, :landing_page,
                                    :recruitment_start, :recruitment_end, :target_applications)
     """, rows("course_master.csv"))
-    db.executemany("INSERT INTO apps VALUES (:date, :term_id, :applications)",
+    db.executemany("INSERT INTO apps VALUES (:date, :term_id, :course_id, :applications)",
                    rows("applications_daily.csv"))
     db.executemany("""
         INSERT INTO ga VALUES (
@@ -83,8 +87,9 @@ def load_reference(db, source):
             :keyEvents_form_start, :keyEvents_application_submit)
     """, rows("ga4_daily.csv"))
     db.executemany("""
-        INSERT INTO ads VALUES (:date, :term_id, :platform, :cost_jpy, :impressions, :clicks)
+        INSERT INTO ads VALUES (:date, :term_id, :course_id, :platform, :cost_jpy, :impressions, :clicks)
     """, rows("ads_daily.csv"))
+    check_daily_sources(db)
     latest, = db.execute("""
         SELECT max(day) FROM (
             SELECT day FROM apps UNION ALL SELECT day FROM ga UNION ALL SELECT day FROM ads)
@@ -92,6 +97,37 @@ def load_reference(db, source):
     records = db.cursor()
     records.row_factory = sqlite3.Row
     return date.fromisoformat(latest), records.execute("SELECT * FROM master").fetchall()
+
+
+def check_daily_sources(db):
+    """募集回ごとの集計で除外される行も含めて、日次表とマスタを照合する。"""
+    mismatch = db.execute("""
+        WITH daily(file, day, term, course_id) AS (
+            SELECT 'applications_daily.csv', day, term, course_id FROM apps
+            UNION ALL SELECT 'ads_daily.csv', day, term, course_id FROM ads
+        )
+        SELECT d.file, d.day, d.term, d.course_id, m.course_id
+        FROM daily d LEFT JOIN master m ON d.term = m.term_id
+        WHERE m.term_id IS NULL OR d.course_id <> m.course_id
+           OR d.day NOT BETWEEN m.recruitment_start AND m.recruitment_end
+        LIMIT 1
+    """).fetchone()
+    if mismatch:
+        file, day, term, course, expected = mismatch
+        if course != expected:
+            raise ValueError(f"{file} {day} 募集回 {term} と講座 ID {course} がマスタと一致しません")
+        raise ValueError(f"{file} {day} が募集回 {term} の募集期間外です")
+
+    event = db.execute("""
+        SELECT day, lp, channel FROM ga
+        WHERE (form > 0 OR completed > 0) AND NOT EXISTS (
+            SELECT 1 FROM master WHERE landing_page = ga.lp
+            AND ga.day BETWEEN recruitment_start AND recruitment_end
+        ) LIMIT 1
+    """).fetchone()
+    if event:
+        day, lp, channel = event
+        raise ValueError(f"ga4_daily.csv {day} {lp} {channel} に募集期間外の遷移または完了があります")
 
 
 def applications(db, term, start, stop):
@@ -174,14 +210,20 @@ def check_daily(db, master, day):
 
 def previous_comparison(db, master, elapsed):
     """マスタ上の同じ講座から直近の終了回を選び、開始日からの日数を揃える。"""
-    previous = db.execute("""
+    candidates = db.execute("""
         SELECT term_id, recruitment_start, recruitment_end, target_applications
-        FROM master WHERE course_id = ? AND recruitment_end < ?
-        ORDER BY recruitment_end DESC, rowid LIMIT 1
-    """, (master["course_id"], master["recruitment_start"])).fetchone()
-    if previous is None:
+        FROM master WHERE course_id = :course AND recruitment_end = (
+            SELECT max(recruitment_end) FROM master
+            WHERE course_id = :course AND recruitment_end < :start
+        )
+    """, {"course": master["course_id"], "start": master["recruitment_start"]}).fetchall()
+    if not candidates:
         return None
-    tid, first, last, previous_target = previous
+    if len(candidates) > 1:
+        # JavaScript の既定のソート順に合わせて UTF-16 のコード単位で比較する。
+        ids = sorted((row[0] for row in candidates), key=lambda s: s.encode("utf-16-be"))
+        return {"ambiguous": ids}
+    tid, first, last, previous_target = candidates[0]
     length = min(elapsed, (date.fromisoformat(last) - date.fromisoformat(first)).days + 1)
 
     def snapshot(term, begin, target):
@@ -206,7 +248,8 @@ def compare(source, dashboard):
         measured = {row["id"]: row for row in json.loads(proc.stdout)}
         terms = {t["id"]: t for t in data["terms"]}
         counts = {"terms": 0, "windows": 0, "values": 0, "ad_values": 0,
-                  "days": 0, "daily_values": 0, "course_ids": 0, "with_previous": 0}
+                  "days": 0, "daily_values": 0, "course_ids": 0, "with_previous": 0,
+                  "ambiguous_previous": 0}
         for m in master:
             tid = m["term_id"]
             term = terms[tid]
@@ -250,7 +293,7 @@ def compare(source, dashboard):
             previous = previous_comparison(db, m, elapsed)
             check(f"{tid} 前回比較", measured[tid]["comparison"], previous)
             if previous is not None:
-                counts["with_previous"] += 1
+                counts["ambiguous_previous" if "ambiguous" in previous else "with_previous"] += 1
         if not counts["terms"]:
             raise ValueError("照合対象の募集回がありません")
         return counts
@@ -269,8 +312,9 @@ def main():
     print("一致　進捗 {terms} 募集回と期間別 {windows} 条件で計 {values} 値".format(**counts))
     print("追加照合　期間別の広告表示・クリック {ad_values} 値、延べ {days} 日の日別データ "
           "{daily_values} 値、講座 ID {course_ids} 件、前回比較 {terms} 件（前回あり "
-          "{with_previous} 件）".format(**counts))
+          "{with_previous} 件、候補重複で保留 {ambiguous_previous} 件）".format(**counts))
 
 
 if __name__ == "__main__":
+    configure_output()
     main()

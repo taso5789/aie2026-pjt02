@@ -70,6 +70,23 @@ def check_missing_ga4(page, folder):
     assert page.is_hidden("#adDetails")
 
 
+def check_tied_previous(page, folder, data):
+    # 別 LP の過去回を同一講座にまとめ、同じ締切日の候補を2つ作る。
+    terms = [{**t, "courseId": "LAB01"} if t["id"] == "LAB02-2029" else t
+             for t in data["terms"]]
+    for order, rows in enumerate((terms, terms[::-1])):
+        html = folder / f"tied-{order}.html"
+        html.write_text(render({**data, "terms": rows}), encoding="utf-8")
+        page.goto(html.as_uri())
+        page.locator("#terms tr", has_text="LAB01-2030").click()
+        comparison = page.inner_text("#comparison")
+        assert page.is_visible("#comparison") and "保留" in comparison
+        assert "LAB01-2029、LAB02-2029" in comparison and "前回比" not in comparison
+        page.locator("#terms tr", has_text="LAB03-2030").click()
+        assert "前回比" in page.inner_text("#comparison")
+        assert "保留" not in page.inner_text("#comparison")
+
+
 def check(browser, folder):
     source = folder / "sample"
     generate(source)
@@ -135,6 +152,7 @@ def check(browser, folder):
         assert page.evaluate("""document.querySelector('#chart svg').viewBox.baseVal.width ===
                                 document.querySelector('#chart').clientWidth""")
         assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
+    check_tied_previous(page, folder, data)
     check_missing_ga4(page, folder)
     assert not errors, errors
     page.close()
