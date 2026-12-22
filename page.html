@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>講座の募集状況｜PJT02</title>
+<style>{{style.css}}</style>
+</head>
+<body>
+<header>
+  <div class="wrap heading">
+    <h1><svg viewBox="0 0 34 34" width="30" height="30" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#224d46"/><path d="M8 25V17H12V25 M15 25V12H19V25 M22 25V7H26V25" fill="#b9f7d3"/></svg>講座の募集状況</h1>
+    <span class="stamp">架空データ　<time id="asOf"></time> 時点</span>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>この画面の表示には JavaScript が必要です。</noscript>
+  <section aria-labelledby="progressTitle">
+    <div class="heading"><h2 id="progressTitle">目標までの進み具合</h2>
+      <label class="check"><input type="checkbox" id="past">終了した募集も表示</label>
+    </div>
+    <div class="sheet scroll">
+      <table id="progress">
+        <thead><tr><th>講座・募集回</th><th>実績 / 目標</th><th>達成率</th><th>目標との差</th>
+          <th>残り</th><th>必要件数 / 日</th><th>進捗</th></tr></thead>
+        <tbody id="terms"></tbody>
+      </table>
+    </div>
+    <p class="note">募集回を選ぶと下の分析が切り替わります。棒は申込実績の達成率、縦線は募集期間の経過率です。<span id="warning"></span></p>
+  </section>
+  <section id="detail" aria-labelledby="analysisTitle">
+    <div class="heading">
+      <h2 id="analysisTitle"></h2><span id="period" class="note"></span>
+    </div>
+    <div class="sheet">
+      <div class="filters">
+        <label>流入チャネル<select id="channel"></select></label>
+        <label>開始日<input type="date" id="start"></label>
+        <label>終了日<input type="date" id="end"></label>
+        <div id="ranges" role="group" aria-label="期間">
+          <button data-count="7">直近7日</button><button data-count="30">30日</button><button data-count="0">全期間</button>
+        </div>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <div id="result">
+        <p id="reconciliation" aria-live="polite"></p>
+        <div id="metrics" role="group" aria-label="グラフに表示する指標"></div>
+        <div class="heading chart-title"><h3 id="chartLabel"></h3><span id="point"></span></div>
+        <div id="chart"></div>
+        <p class="note inset" id="reason"></p>
+        <details id="records">
+          <summary>日別の数値を見る</summary>
+          <div class="scroll">
+            <table id="daily"><thead><tr><th>日付</th><th>セッション</th><th>遷移</th><th>GA4 完了</th><th>CVR</th><th>広告費</th><th>CPA</th></tr></thead>
+            <tbody id="dailyBody"></tbody></table>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+  <details id="method">
+    <summary>計算方法と欠測の扱い</summary>
+    <dl>
+      <dt>目標とペース</dt><dd>申込システムの実数を目標で割り、開始日と終了日を含めた経過日数の割合と比較します。一定のペースで集めると仮定し、下回る募集回を「遅れ」とします。必要件数は目標までの不足分を翌日以降の残日数で割り、切り上げます。終了した回は達成・未達で判定します。</dd>
+      <dt>実績と GA4</dt><dd>実績はチャネルごとに配分せず、募集回で集計します。GA4 の申込完了は計測イベント数です。集計元が違うため一致しない場合があります。流入分析は募集期間内が対象です。</dd>
+      <dt>CVR と CPA</dt><dd>CVR は GA4 申込完了数 ÷ セッション数。CPA は広告費 ÷ 広告経由の GA4 申込完了数で、獲得単価の概算です。Google 広告は Paid Search、Meta・X 広告は Paid Social に対応します。全チャネルを選んでも CPA の分母はこの2チャネルだけです。期間内の合計から比率を算出します。</dd>
+      <dt>値のない日</dt><dd>分母ゼロや非広告チャネルの CPA は「—」です。GA4 の一部チャネルに行がない日はセッションゼロ、全チャネルに行がない日は未計測とします。広告行が不足する期間は対象の費用と CPA を欠測として扱います。</dd>
+    </dl>
+    <ul id="warnings"></ul>
+  </details>
+</main>
+<footer class="wrap">PJT02　/　検証用の試作　・　集計はこの端末内で完結します</footer>
+<script id="source" type="application/json">{{data}}</script>
+<script>{{metrics.js}}</script>
+<script>{{view.js}}</script>
+</body>
+</html>
