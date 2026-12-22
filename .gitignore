@@ -1,0 +1,23 @@
+# Input data and generated reports stay on the operator's device.
+*.csv
+*.zip
+*.html
+!page.html
+*.pdf
+*.json
+*.png
+*.jpg
+*.log
+*.db
+*.sqlite*
+demo_data/
+output/
+data/
+tmp/
+.env*
+*.pem
+*.key
+__pycache__/
+.venv/
+.DS_Store
+Thumbs.db
