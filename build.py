@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 
 def render(data):
     template = (HERE / "page.html").read_text(encoding="utf-8")
-    for name in ("style.css", "metrics.js", "view.js"):
+    for name in ("style.css", "metrics.js", "forecast.js", "view.js"):
         template = template.replace("{{" + name + "}}", (HERE / name).read_text(encoding="utf-8"))
     # JSON is data, not executable source. Escape a possible closing script tag.
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")

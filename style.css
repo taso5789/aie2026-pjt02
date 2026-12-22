@@ -37,6 +37,10 @@ tbody tr{border-top:1px solid var(--line)}
 #progress tbody tr,#funnel tbody tr{cursor:pointer}
 #comparison:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;background:#e5f1ed;border-radius:10px;margin:14px 0 0;padding:14px 18px}
 #comparison b{margin-left:auto}
+#forecast{background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:12px}
+#forecast summary{padding:10px 18px}
+#forecast .inset{padding:0 18px 12px}
+#pastForecasts td,#pastForecasts th{padding-block:6px}
 #trend{height:32px;font-size:13px;padding:0 5px}
 #point{margin-left:auto}
 #channelPanel{margin-top:24px}

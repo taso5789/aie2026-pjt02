@@ -29,6 +29,15 @@
     </div>
     <p class="note">棒は申込実績の達成率、縦線は募集期間の経過率です。募集回を選ぶと下の分析が切り替わります。<a id="warning" href="#method"></a></p>
     <div id="comparison" hidden aria-live="polite"></div>
+    <details id="forecast">
+      <summary id="projection"></summary>
+      <p class="note inset" id="assumptions"></p>
+      <p class="inset" id="accuracy"></p>
+      <div class="scroll" id="backtestBox">
+        <table><thead><tr><th>終了した募集回</th><th>開始からの平均で予測</th><th>直近7日で予測</th><th>最終実績</th></tr></thead>
+        <tbody id="pastForecasts"></tbody></table>
+      </div>
+    </details>
   </section>
   <section id="detail" aria-labelledby="analysisTitle">
     <div class="heading">
@@ -88,6 +97,7 @@
 <footer class="wrap">PJT02　/　集計はこの端末内で完結します。データを含む HTML の共有先にご注意ください。</footer>
 <script id="source" type="application/json">{{data}}</script>
 <script>{{metrics.js}}</script>
+<script>{{forecast.js}}</script>
 <script>{{view.js}}</script>
 </body>
 </html>

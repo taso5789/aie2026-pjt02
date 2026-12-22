@@ -54,6 +54,31 @@ function drawProgress() {
   }
 }
 
+function showForecast(t) {
+  const f = forecast(t, model.asOf);
+  $("projection").textContent = f ? t.name + " の着地見込み　" + fmt(f.baseline) +
+    " 件　/　目標 " + fmt(t.target) + " 件　　予測の根拠を見る" : "終了した募集回で予測精度を見る";
+  $("assumptions").textContent = f ? "申込実績 " + fmt(f.actual) + " 件に、募集開始からの日平均 × 残り " +
+    f.remaining + " 日分を加えた参考値です。直近7日の日平均を使うと " + fmt(f.estimate) +
+    " 件です。締切間際の増減や施策の影響は考慮していません。" :
+    "見込みは募集期間中で残り1日以上、開始から欠測なく7日以上の申込実績がある場合に表示します。";
+}
+
+function showBacktest() {
+  const test = backtest(terms,model.asOf);
+  $("backtestBox").hidden = !test.n;
+  $("accuracy").textContent = !test.n ? "検証できる終了済みの募集回がありません。" :
+    "終了した " + test.n + " 回の締切30日前にさかのぼると、最終実績との平均絶対誤差は開始からの平均で " +
+    fmt(test.baselineMae,2) + " 件、直近7日で " + fmt(test.mae,2) + " 件でした。予測値は表示前の値で検証しています。";
+  if (test.n && test.rows.every(r => r.baseline < r.actual && r.estimate < r.actual))
+    $("accuracy").textContent += " どちらの方法も全回で実績を下回りました。";
+  for (const result of test.rows) {
+    const row = add($("pastForecasts"),"tr");
+    add(row,"th",result.id);
+    for (const k of ["baseline","estimate","actual"]) add(row,"td",fmt(result[k]) + " 件");
+  }
+}
+
 function selectTerm(t) {
   selected = t;
   for (const input of [$("start"), $("end")]) {
@@ -64,6 +89,7 @@ function selectTerm(t) {
   $("period").textContent = "募集 " + t.start + " 〜 " + t.end +
     "　経過率 " + pct(progress(t,model.asOf).pace);
   drawProgress();
+  showForecast(t);
   const compare = previousComparison(t,terms);
   const panel = $("comparison");
   panel.hidden = !compare;
@@ -246,5 +272,6 @@ $("past").onchange = () => {
   if (!$("past").checked && selected.end < model.asOf) selectTerm(terms[0]);
   else drawProgress();
 };
+showBacktest();
 selectTerm(selected);
 new ResizeObserver(chart).observe($("chart"));
