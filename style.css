@@ -134,6 +134,8 @@ footer.wrap{padding:24px 0 40px}
   #comparison:not([hidden]){font-size:13px;gap:4px;padding:12px}
   #comparison span{width:100%}
   #funnel th,#funnel td{padding:9px 10px}
+  #funnel th:first-child,#daily th:first-child{position:sticky;left:0;background:var(--paper);border-right:1px solid var(--line)}
+  #daily thead{z-index:1}
   .inset{padding:8px 12px}
   dl{grid-template-columns:1fr;gap:4px;padding:0 12px}
   dd{margin-bottom:10px}

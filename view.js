@@ -26,8 +26,8 @@ function add(parent, tag, text, cls) {
 function drawProgress() {
   $("terms").replaceChildren();
   for (const t of terms) {
-    const closed = t.end <= model.asOf;
-    if (t.end < model.asOf && !$("past").checked) continue;
+    const closed = t.end < model.asOf;
+    if (closed && !$("past").checked) continue;
     const p = progress(t, model.asOf);
     const late = p.rate != null && p.rate < p.pace;
     const status = p.rate == null ? "未計測" : p.rate >= 1 ? "達成" :
@@ -48,7 +48,7 @@ function drawProgress() {
     cell.append(pct(p.rate));
     cell.title = "期間経過率 " + pct(p.pace);
     add(tr,"td",(p.gap > 0 ? "+" : "") + fmt(p.gap)).dataset.label = "目標との差";
-    add(tr,"td",closed ? "終了" : p.remaining + "日").dataset.label = "残り";
+    add(tr,"td",closed ? "終了" : p.remaining ? p.remaining + "日" : "本日締切").dataset.label = "残り";
     add(tr,"td",fmt(p.perDay)).dataset.label = "必要件数 / 日";
     add(add(tr,"td"),"span",status,"badge" + (late ? " late" : ""));
   }
@@ -157,6 +157,7 @@ function refresh() {
   $("reason").textContent = t.sessions == null ? "GA4 に未記録の日があり、期間全体の流入分析を保留します。" :
     t.cost == null ? "広告データに未記録の日を含むため広告費・CPA は欠測です。日別の数値で該当日を確認できます。" :
     channel !== "all" && !paidChannels.has(channel) ? "このチャネルは広告の対象外です。CPA は算出しません。" :
+    t.paidSubmit === 0 ? "広告経由の GA4 完了が 0 件のため、CPA は算出できません。" :
     "広告 CPA は広告経由の GA4 完了 1 件あたりの費用です（" + fmt(t.cost) + " 円 ÷ " + fmt(t.paidSubmit) + " 件）。";
   chart();
 }

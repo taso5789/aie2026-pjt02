@@ -14,6 +14,11 @@ def check(browser, folder):
     source = folder / "sample"
     generate(source)
     data = load_data(source)
+    # 締切日と広告完了ゼロも同じ画面で確認する。
+    first = next(t for t in data["terms"] if t["id"] == "LAB01-2030")
+    first["end"] = data["asOf"]
+    for d in first["days"]:
+        d["channels"]["Paid Social"][2] = 0
     html = folder / "dashboard.html"
     html.write_text(render(data), encoding="utf-8")
     page = browser.new_page(offline=True, locale="ja-JP")
@@ -30,11 +35,15 @@ def check(browser, folder):
     assert page.locator("#pastForecasts tr").count() == 5
     page.click("#forecast summary")
     initial = page.inner_text("#terms .selected")
+    assert "本日締切" in initial
     page.click("#ranges button:first-child")
     page.click("#records summary")
     assert page.locator("#dailyBody tr").count() == 7
     for i, channel in enumerate(data["channels"]):
         page.select_option("#channel", channel)
+        if channel == "Paid Social":
+            assert "0 件のため" in page.inner_text("#reason")
+            assert page.inner_text("[data-key=cpa] strong") == "—"
         assert initial == page.inner_text("#terms .selected")
         assert page.inner_text("[data-key=cvr] strong") == page.locator("#channels .conversion").nth(i).inner_text()
     page.click("[data-key=cpa]")
