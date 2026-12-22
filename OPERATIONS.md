@@ -4,7 +4,9 @@
 
 ## 準備
 
-Python 3.12 と Tkinter を利用できる PC で、Windows なら `manage.cmd` をダブルクリックします。ほかの環境では、このフォルダで `python manage.py` を実行します。表示だけなら生成後の `dashboard.html` をブラウザで開けます。
+Python 3.11 以上と Tkinter を利用できる PC で、Windows なら `manage.cmd` をダブルクリックします。ほかの環境では、このフォルダで `python manage.py` を実行します。表示だけなら生成後の `dashboard.html` をブラウザで開けます。
+
+起動ファイルはプロジェクトの .venv、Windows の Python ランチャー、ユーザーフォルダ直下の Miniconda、PATH の Python の順に Tcl を確認します。画面が起動しない場合は、使いたい環境で `python -m tkinter` でテスト画面が開くことを確認し、同じ環境で `python manage.py` を実行します。
 
 | 受け取るもの | 確認する内容 |
 |---|---|
